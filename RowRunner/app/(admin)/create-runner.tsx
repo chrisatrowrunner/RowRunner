@@ -30,16 +30,14 @@ export default function CreateRunnerScreen() {
     if (!validate()) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.admin.createUser({
-        email: sanitizeEmail(email),
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: sanitizeText(name) },
+      // Runner creation runs in the `create-runner` Edge Function, which verifies
+      // the caller is an admin and uses the service-role key server-side. The
+      // privileged admin API must never be called from the client.
+      const { data, error } = await supabase.functions.invoke('create-runner', {
+        body: { email: sanitizeEmail(email), password, full_name: sanitizeText(name) },
       });
       if (error) throw error;
-      if (data.user) {
-        await supabase.from('user_roles').insert({ user_id: data.user.id, role: 'runner' });
-      }
+      if (data?.error) throw new Error(data.error);
       Alert.alert('Runner Created', `${name.trim()} has been added.`, [{ text: 'OK', onPress: () => router.back() }]);
     } catch (err: any) {
       setErrors({ form: err.message ?? 'Failed to create runner' });
