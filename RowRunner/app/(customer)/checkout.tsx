@@ -65,56 +65,38 @@ export default function CheckoutScreen() {
     setPlacing(true);
 
     try {
-      const session = useSessionStore.getState().session;
       const cartState = useCartStore.getState();
       const restaurantId = cartState.items[0]?.restaurantId ?? null;
 
       const cleanedEmail = sanitizeEmail(emailVal);
 
-      const { data: order, error: orderErr } = await supabase
-        .from('orders')
-        .insert({
-          venue_id: cartState.venueId,
-          restaurant_id: restaurantId,
-          customer_id: session?.user?.id ?? null,
-          customer_name: nameVal.trim(),
-          customer_email: cleanedEmail,
-          customer_phone: phoneVal,
-          status: 'pending',
-          section: sectionVal,
-          row: rowVal,
-          seat: seatVal,
-          notes: cartState.notes || null,
-          allergy_notes: allergyNotes || null,
-          subtotal: sub,
-          tax,
-          service_fee: SERVICE_FEE,
-          tip_percent: tipPercent,
-          tip_amount: tipAmt,
-          total,
-          timing_type: cartState.timingType,
-          scheduled_at: cartState.scheduledAt,
-        })
-        .select('id')
-        .single();
+      // All money is computed server-side in create_order(); the client sends
+      // only item ids + quantities. Client totals below are display-only.
+      const { data: orderId, error: orderErr } = await supabase.rpc('create_order', {
+        p_venue_id: cartState.venueId,
+        p_restaurant_id: restaurantId,
+        p_section: sectionVal,
+        p_row: rowVal,
+        p_seat: seatVal,
+        p_customer_name: nameVal.trim(),
+        p_customer_email: cleanedEmail,
+        p_customer_phone: phoneVal,
+        p_notes: cartState.notes || null,
+        p_allergy_notes: allergyNotes || null,
+        p_tip_percent: tipPercent,
+        p_custom_tip_dollars: customTipDollars,
+        p_timing_type: cartState.timingType,
+        p_scheduled_at: cartState.scheduledAt,
+        p_items: items.map((i) => ({ menu_item_id: i.id, quantity: i.quantity })),
+      });
 
       if (orderErr) throw orderErr;
-
-      const orderItems = items.map((item) => ({
-        order_id: order.id,
-        menu_item_id: item.id,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity,
-      }));
-
-      const { error: itemsErr } = await supabase.from('order_items').insert(orderItems);
-      if (itemsErr) throw itemsErr;
+      const newOrderId = String(orderId);
 
       sendOrderEmail({
         to: cleanedEmail,
         customerName: nameVal.trim(),
-        orderId: order.id,
+        orderId: newOrderId,
         status: 'pending',
         section: sectionVal,
         row: rowVal,
@@ -125,7 +107,7 @@ export default function CheckoutScreen() {
       });
 
       clearCart();
-      router.replace(`/(customer)/confirmation?orderId=${order.id}`);
+      router.replace(`/(customer)/confirmation?orderId=${newOrderId}`);
     } catch (err: any) {
       Alert.alert('Order failed', err.message ?? 'Something went wrong. Please try again.');
       setPlacing(false);
