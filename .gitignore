@@ -32,6 +32,11 @@ yarn-error.*
 .env
 .env*.local
 
+# Supabase CLI local state (project ref, pooler URL, versions — do not commit)
+supabase/.temp/
+.branches/
+.temp/
+
 # typescript
 *.tsbuildinfo
 
