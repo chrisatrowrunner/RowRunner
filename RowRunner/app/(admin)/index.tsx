@@ -15,16 +15,40 @@ type Runner = { id: string; email: string; full_name: string };
 
 export default function AdminScreen() {
   const router = useRouter();
-  const user = useSessionStore((s) => s.user);
-  const clearSession = useSessionStore((s) => s.clearSession);
+  const clearSession = useSessionStore((s) => s.clear);
 
-  const [isLoggedIn, setIsLoggedIn] = useState(!!user);
+  // Start logged-out and only flip to true after the admin role is verified.
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [verifyingRole, setVerifyingRole] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [runners, setRunners] = useState<Runner[]>([]);
   const [loadingRunners, setLoadingRunners] = useState(false);
+
+  // Verify admin role on mount for any existing session. Never trust the mere
+  // presence of a session — a logged-in customer must not reach this screen.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) {
+        if (active) setVerifyingRole(false);
+        return;
+      }
+      const { data: adminRole } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', session.user.id)
+        .eq('role', 'admin')
+        .maybeSingle();
+      if (!active) return;
+      setIsLoggedIn(!!adminRole);
+      setVerifyingRole(false);
+    })();
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => { if (isLoggedIn) fetchRunners(); }, [isLoggedIn]);
 
@@ -69,6 +93,14 @@ export default function AdminScreen() {
     setIsLoggedIn(false);
     router.replace('/');
   };
+
+  if (verifyingRole) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator color={colors.brand} />
+      </View>
+    );
+  }
 
   if (!isLoggedIn) {
     return (
